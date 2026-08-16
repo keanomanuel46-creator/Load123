@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Load123 - Trucking & Loads Marketplace</title>
+
+  <!-- Supabase client (replace anon key to enable real auth) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <!-- Leaflet for map view -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI', Arial, sans-serif; }
+    body { background:#f5f7fa; color:#222; -webkit-font-smoothing:antialiased; }
+
+    /* NAV */
+    .navbar { background:#FF5722; color:#fff; padding:14px 22px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; box-shadow:0 6px 18px rgba(0,0,0,0.06); }
+    .nav-left { display:flex; gap:18px; align-items:center; }
+    .logo { font-size:28px; font-weight:700; display:flex; gap:8px; align-items:center; }
+    .nav-links { display:flex; gap:12px; align-items:center; }
+    .nav-links a { color:#fff; text-decoration:none; font-weight:600; font-size:14px; }
+    .user-area { display:flex; gap:10px; align-items:center; }
+
+    .btn { padding:8px 12px; border-radius:6px; border:none; cursor:pointer; font-weight:700; }
+    .btn-white { background:#fff; color:#FF5722; }
+    .btn-yellow { background:#FFC107; color:#222; }
+    .btn-logout { background:#c62828; color:#fff; }
+
+    .user-name { font-weight:700; color:#fff; padding:6px 10px; background:rgba(255,255,255,0.08); border-radius:8px; }
+
+    /* HERO */
+    .search-section { background: linear-gradient(135deg,#FF5722 0%,#E64A19 100%); padding:44px 18px; text-align:center; color:#fff; }
+    .search-section h1 { font-size:30px; margin-bottom:6px; font-weight:800; }
+    .search-section p { opacity:0.95; margin-bottom:12px; }
+    .search-box { max-width:760px; margin:14px auto 0; display:flex; gap:10px; }
+    .search-box input { flex:1; padding:12px 14px; border-radius:10px; border:none; font-size:15px; }
+    .search-box button { padding:12px 18px; border-radius:10px; border:none; background:#FFC107; color:#222; font-weight:800; cursor:pointer; }
+
+    /* LAYOUT */
+    .container { max-width:1200px; margin:28px auto; padding:0 18px; display:flex; gap:20px; align-items:flex-start; }
+    .sidebar { width:280px; background:#fff; padding:18px; border-radius:10px; box-shadow:0 6px 18px rgba(2,6,23,0.04); }
+    .sidebar h3 { color:#FF5722; margin-bottom:12px; font-size:16px; }
+    .sidebar a { display:block; padding:8px 0; color:#333; text-decoration:none; font-weight:600; }
+    .jobs-main { flex:1; }
+    .jobs-main .toolbar { display:flex; justify-content:space-between; gap:12px; align-items:center; margin-bottom:12px; flex-wrap:wrap; }
+    .jobs-main h2 { color:#FF5722; margin-bottom:6px; font-size:20px; }
+    .toolbar .controls { display:flex; gap:8px; align-items:center; }
+
+    select, .small-btn { padding:8px 10px; border-radius:8px; border:1px solid #e6e6e6; background:#fff; font-weight:600; }
+    .small-btn { cursor:pointer; }
+
+    /* GRID */
+    #jobsContainer { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:14px; }
+
+    .job-card { background:#fff; padding:16px; border-radius:10px; border-left:6px solid #FF5722; box-shadow:0 8px 24px rgba(2,6,23,0.04); display:flex; flex-direction:column; gap:8px; }
+    .job-top { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+    .job-title { font-size:16px; font-weight:800; color:#c43b12; }
+    .job-company { color:#333; font-weight:700; font-size:13px; }
+    .job-meta { color:#666; font-size:13px; }
+    .job-salary { color:#2e7d32; font-weight:800; }
+    .job-desc { color:#444; font-size:14px; margin-top:6px; }
+
+    .badges { display:flex; gap:8px; flex-wrap:wrap; margin-top:6px; }
+    .badge { background:#fff6e0; color:#b36b00; padding:6px 8px; border-radius:8px; font-weight:700; font-size:12px; border:1px solid #ffe7b5; }
+
+    .job-actions { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+    .btn-apply { background:#FF5722; color:#fff; padding:10px 14px; border-radius:8px; border:none; cursor:pointer; font-weight:800; }
+    .btn-save { background:#fff; color:#FF5722; padding:10px 12px; border-radius:8px; border:1px solid #ffd6c4; cursor:pointer; font-weight:800; }
+    .btn-map { background:#1976D2; color:#fff; padding:10px 12px; border-radius:8px; border:none; cursor:pointer; font-weight:800; }
+
+    /* Modals */
+    .modal { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); justify-content:center; align-items:center; z-index:2000; }
+    .modal.show { display:flex; }
+    .modal-content { width:92%; max-width:520px; background:#fff; padding:18px; border-radius:10px; box-shadow:0 12px 40px rgba(0,0,0,0.18); }
+    .modal-content h3 { color:#FF5722; margin-bottom:10px; }
+    .modal-content input, .modal-content textarea, .modal-content select { width:100%; padding:10px; margin:8px 0; border-radius:8px; border:1px solid #e6e6e6; }
+
+    #mapModal .modal-content { max-width:900px; width:95%; padding:12px; }
+    #map { height:420px; border-radius:8px; }
+
+    .footer { text-align:center; padding:18px; color:#777; margin-top:26px; }
+
+    @media (max-width:880px) {
+      .container { flex-direction:column; }
+      .sidebar { width:100%; order:2; }
+      .jobs-main { order:1; }
+      .nav-links { display:none; }
+    }
+
+    .hidden { display:none !important; }
+    .featured-badge { background: linear-gradient(90deg,#ffd54f,#ffb300); color:#3b2b00; padding:6px 8px; border-radius:8px; font-weight:800; }
+    .muted { color:#666; font-size:13px; }
+
+    /* Classic footer styles (replacement) */
+    .classic-footer { background:#1f2937; color:#e6eef8; padding:28px 18px; font-size:14px; margin-top:28px; }
+    .classic-inner { max-width:1200px; margin:0 auto; display:flex; gap:24px; flex-wrap:wrap; align-items:flex-start; }
+    .classic-footer .col { flex:1 1 200px; min-width:180px; }
+    .classic-footer .brand { font-size:20px; font-weight:800; color:#fff; margin-bottom:8px; }
+    .classic-footer .tagline { color:#cbd5e1; margin-bottom:8px; line-height:1.4; }
+    .classic-footer h4 { color:#fff; margin-bottom:8px; font-size:15px; }
+    .classic-footer ul { list-style:none; padding:0; margin:0; }
+    .classic-footer a { color:#cbd5e1; text-decoration:none; }
+    .classic-footer a:hover { color:#fff; text-decoration:underline; }
+    .classic-footer .small { color:#9aa7b8; font-size:13px; margin-top:6px; }
+    .classic-bottom { border-top:1px solid rgba(255,255,255,0.06); margin-top:18px; padding-top:14px; display:flex; justify-content:space-between; gap:12px; align-items:center; max-width:1200px; margin-left:auto; margin-right:auto; }
+    @media (max-width:880px) {
+      .classic-inner { flex-direction:column; }
+      .classic-bottom { flex-direction:column; gap:8px; text-align:center; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- NAV -->
+  <header class="navbar" role="banner">
+    <div class="nav-left">
+      <div class="logo">🚚 <span>Load123</span></div>
+      <nav class="nav-links" aria-label="Main">
+        <a href="#">Home</a>
+        <a href="#">Loads</a>
+        <a href="#" onclick="openPostModal(); return false;">Post Load</a>
+      </nav>
+    </div>
+
+    <div class="user-area" role="region" aria-label="User actions">
+      <!-- Login / Sign up buttons (no email/password visible here) -->
+      <button id="openAuthSignup" class="btn btn-white" onclick="openAuthModal('signup')">Sign Up</button>
+      <button id="openAuthLogin" class="btn btn-white" onclick="openAuthModal('login')">Login</button>
+
+      <!-- user info shown only when logged in -->
+      <div id="userInfo" class="hidden" aria-live="polite">
+        <span class="user-name" id="userName"></span>
+      </div>
+
+      <button id="postLoadBtn" class="small-btn" onclick="openPostModal()">Post Load</button>
+      <button id="logoutBtn" class="hidden btn-logout" onclick="logout()">Logout</button>
+    </div>
+  </header>
+
+  <!-- HERO -->
+  <section class="search-section" role="region" aria-label="Search loads">
+    <h1>Find Trucking Loads Fast</h1>
+    <p>Marketplace for truck owners and drivers to find loads — short runs, long haul, refrigerated and more.</p>
+
+    <div class="search-box" role="search">
+      <input id="searchInput" type="text" placeholder="Search by route, load type, or location (optional)">
+      <button id="searchBtn" class="btn-yellow" onclick="searchLoads()">Search Loads</button>
+    </div>
+  </section>
+
+  <!-- MAIN -->
+  <main class="container" role="main">
+    <aside class="sidebar" aria-label="Load categories">
+      <h3>Load Categories</h3>
+      <a href="#" onclick="filterByCategory('Truck Driver'); return false;">🚚 Truck Driver</a>
+      <a href="#" onclick="filterByCategory('Loader'); return false;">💪 Loader</a>
+      <a href="#" onclick="filterByCategory('Truck Owner'); return false;">🚛 Truck Owner</a>
+      <a href="#" onclick="filterByCategory('Delivery'); return false;">📦 Delivery</a>
+      <hr style="margin:12px 0;border:none;border-top:1px solid #f0f0f0" />
+      <div style="font-weight:700;color:#333;margin-top:8px">Saved Loads</div>
+      <div id="savedCount" style="margin-top:6px;color:#666">0 saved</div>
+    </aside>
+
+    <section class="jobs-main" aria-label="Load listings">
+      <div class="toolbar">
+        <div>
+          <h2>🔥 Latest Loads Available</h2>
+          <div id="msg" style="color:#2e7d32;font-weight:700;margin-top:6px"></div>
+        </div>
+
+        <div class="controls">
+          <select id="sortSelect" onchange="sortLoads()">
+            <option value="new">Sort by Newest</option>
+            <option value="priceDesc">Sort by Price High</option>
+            <option value="priceAsc">Sort by Price Low</option>
+          </select>
+          <button class="small-btn" onclick="renderJobs(allJobs)">Reset</button>
+        </div>
+      </div>
+
+      <div id="jobsContainer" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <!-- AUTH Modal (email/password hidden until modal opens) -->
+  <div id="authModal" class="modal" onclick="authModalBackgroundClick(event)">
+    <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+      <h3 id="authTitle">Login</h3>
+
+      <!-- Role selection appears in modal -->
+      <label class="muted">I am a</label>
+      <select id="authRole" style="margin-bottom:8px">
+        <option value="driver">Driver</option>
+        <option value="company">Company</option>
+      </select>
+
+      <input id="authEmail" type="email" placeholder="Email address" />
+      <input id="authPassword" type="password" placeholder="Password" />
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button id="authActionBtn" class="small-btn" onclick="handleAuth()">Login</button>
+        <button class="small-btn" onclick="closeAuthModal()">Cancel</button>
+      </div>
+      <div id="authMsg" style="margin-top:10px;color:#c62828;font-weight:700"></div>
+    </div>
+  </div>
+
+  <!-- Post Load Modal (company-only) -->
+  <div id="postModal" class="modal" onclick="modalBackgroundClick(event)">
+    <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="postTitle">
+      <h3 id="postTitle">Post a Load (Company accounts only)</h3>
+
+      <div id="postNotice" style="margin-bottom:8px;color:#c62828;font-weight:700"></div>
+
+      <input id="postTitleInput" placeholder="Load title e.g. Cape Town → JHB Full Truck" />
+      <input id="postCompanyInput" placeholder="Company or contact name" />
+      <input id="postLocationInput" placeholder="Route or location (e.g. Cape Town → JHB)" />
+      <input id="postPriceInput" placeholder="Price or rate e.g. R18,000" />
+      <select id="postCategoryInput">
+        <option>Truck Driver</option><option>Loader</option><option>Truck Owner</option><option>Delivery</option>
+      </select>
+      <textarea id="postDescInput" rows="4" placeholder="Short description and requirements"></textarea>
+
+      <div style="display:flex;gap:8px;align-items:center;margin-top:8px">
+        <label style="font-weight:700">Feature this load (R50)</label>
+        <input id="postFeatured" type="checkbox" style="transform:scale(1.2);margin-left:6px" />
+        <span style="font-size:13px;color:#666;margin-left:6px">Featured loads appear at top and get a badge</span>
+      </div>
+
+      <div style="display:flex;gap:8px;margin-top:12px">
+        <button class="small-btn" onclick="submitPost()">Post Load</button>
+        <button class="small-btn" onclick="closePostModal()">Cancel</button>
+      </div>
+      <div id="postMsg" style="margin-top:8px;color:#c62828;font-weight:700"></div>
+    </div>
+  </div>
+
+  <!-- Map Modal -->
+  <div id="mapModal" class="modal" onclick="modalBackgroundClick(event)">
+    <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="mapTitle">
+      <h3 id="mapTitle">Load Location</h3>
+      <div id="map"></div>
+      <div style="display:flex;gap:8px;margin-top:10px;justify-content:flex-end">
+        <button class="small-btn" onclick="closeMapModal()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Classic footer: full replacement -->
+  <footer class="classic-footer" role="contentinfo">
+    <div class="classic-inner">
+      <div class="col about">
+        <div class="brand">🚚 <strong>Load123</strong></div>
+        <p class="tagline">Connecting truck owners and drivers with reliable loads across South Africa.</p>
+      </div>
+
+      <div class="col links">
+        <h4>Quick links</h4>
+        <ul>
+          <li><a href="#">Home</a></li>
+          <li><a href="#">Loads</a></li>
+          <li><a href="#">Post Load</a></li>
+          <li><a href="#">Help</a></li>
+        </ul>
+      </div>
+
+      <div class="col contact">
+        <h4>Contact</h4>
+        <p>Email: <a href="mailto:support@load123.co.za">support@load123.co.za</a></p>
+        <p>Phone: <a href="tel:+27831234567">+27 83 123 4567</a></p>
+        <p class="small">Office hours Mon–Fri 08:00–17:00</p>
+      </div>
+
+      <div class="col social">
+        <h4>Follow</h4>
+        <div class="social-icons">
+          <a href="#" aria-label="Facebook">Facebook</a><br/>
+          <a href="#" aria-label="WhatsApp">WhatsApp</a><br/>
+          <a href="#" aria-label="Instagram">Instagram</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="classic-bottom">
+      <div class="left">© <span id="footerYear"></span> <strong>Load123</strong>. All rights reserved.</div>
+      <div class="right"><a href="#">Terms</a> · <a href="#">Privacy</a></div>
+    </div>
+  </footer>
+
+<script>
+  // set footer year
+  document.getElementById('footerYear').textContent = new Date().getFullYear();
+
+  // ---------- Supabase setup ----------
+  const SUPABASE_URL = 'https://pwivccxmolnmyyasopsr.supabase.co';
+  const SUPABASE_ANON_KEY = 'PASTE_YOUR_ANON_KEY_HERE'; // replace with your anon key to enable real auth
+  const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  // ---------- Expanded sample loads (30 items) ----------
+  const allJobs = [
+    { id:1, title:"Cape Town → Johannesburg Full Truck", company:"TransCape Logistics", location:"Cape Town → Johannesburg", salary:18000, salaryText:"R18,000 - R22,000", category:"Truck Driver", desc:"Full truck load, palletised goods. Long-haul, overnight stays.", lat:-33.9249, lng:18.4241, contact:"+27831234567", featured:false },
+    { id:2, title:"Warehouse Loader - Epping", company:"Epping Warehouse", location:"Epping, Cape Town", salary:6000, salaryText:"R6,000", category:"Loader", desc:"Manual loading/unloading, immediate start, daytime shifts.", lat:-33.9000, lng:18.6000, contact:"+27839876543", featured:false },
+    { id:3, title:"Local Delivery Runs", company:"QuickDrop", location:"Cape Town CBD", salary:7500, salaryText:"R7,500", category:"Delivery", desc:"Multiple short runs, good route knowledge required.", lat:-33.9253, lng:18.4239, contact:"+27830011223", featured:false },
+    { id:4, title:"Owner Operator - Durban Contracts", company:"OwnerOps", location:"Durban", salary:0, salaryText:"Contract", category:"Truck Owner", desc:"Owner-operator contracts, refrigerated loads available.", lat:-29.8587, lng:31.0218, contact:"+27831299887", featured:true },
+    { id:5, title:"Forklift & Loader - Port Elizabeth", company:"PortMove", location:"Port Elizabeth", salary:8000, salaryText:"R8,000", category:"Loader", desc:"Forklift experience preferred, container handling.", lat:-33.9611, lng:25.6022, contact:"+27831233445", featured:false },
+    { id:6, title:"Daily Route Driver (Cape Town)", company:"RouteMasters", location:"Cape Town suburbs", salary:9000, salaryText:"R9,000", category:"Truck Driver", desc:"Daily scheduled routes, return same day.", lat:-33.9500, lng:18.4700, contact:"+27831255667", featured:false },
+    { id:7, title:"Night Shift Loader", company:"NightShift Logistics", location:"Cape Town", salary:6200, salaryText:"R6,200", category:"Loader", desc:"Night shifts, reliable transport preferred.", lat:-33.9200, lng:18.4200, contact:"+27831277889", featured:false },
+    { id:8, title:"Interprovincial Load - CT to Durban", company:"CrossRoads", location:"Cape Town → Durban", salary:20000, salaryText:"R19,000 - R23,000", category:"Truck Driver", desc:"Interprovincial runs, long distance experience required.", lat:-29.8587, lng:31.0218, contact:"+27831244321", featured:true },
+    { id:9, title:"Courier Driver (Van) - JHB", company:"ParcelPro", location:"Johannesburg", salary:7000, salaryText:"R7,000", category:"Delivery", desc:"Parcel deliveries, punctual and customer-focused.", lat:-26.2041, lng:28.0473, contact:"+27831255600", featured:false },
+    { id:10, title:"Heavy Loader Team", company:"LoadForce", location:"Cape Town", salary:6500, salaryText:"R6,500", category:"Loader", desc:"Team lifting, loading containers.", lat:-33.9300, lng:18.4300, contact:"+27831266778", featured:false },
+    { id:11, title:"Reefer Load - Cold Chain", company:"ColdChain SA", location:"Cape Town → PE", salary:20000, salaryText:"R20,000", category:"Truck Driver", desc:"Temperature-controlled cargo, experience required.", lat:-33.9611, lng:25.6022, contact:"+27831299001", featured:false },
+    { id:12, title:"Warehouse Picker/Loader - Pretoria", company:"StockLine", location:"Pretoria", salary:5800, salaryText:"R5,800", category:"Loader", desc:"Order picking, packing, basic inventory tasks.", lat:-25.7479, lng:28.2293, contact:"+27831222334", featured:false },
+    { id:13, title:"Part-time Owner Driver - Durban", company:"FlexHaul", location:"Durban", salary:0, salaryText:"Contract", category:"Truck Owner", desc:"Part-time owner-driver opportunities.", lat:-29.8587, lng:31.0218, contact:"+27831233456", featured:false },
+    { id:14, title:"Delivery Assistant (Driver Helper)", company:"DeliverEase", location:"Cape Town", salary:5500, salaryText:"R5,500", category:"Delivery", desc:"Assist driver, handle packages and paperwork.", lat:-33.9253, lng:18.4239, contact:"+27831244556", featured:false },
+    { id:15, title:"Container Loader (Harbour)", company:"HarbourLoads", location:"Cape Town", salary:7200, salaryText:"R7,200", category:"Loader", desc:"Container loading/unloading, safety-first approach.", lat:-33.9000, lng:18.4200, contact:"+27831255678", featured:false },
+    { id:16, title:"Long Distance Run - CT to JHB", company:"RoadKings", location:"Cape Town → JHB", salary:18500, salaryText:"R18,500", category:"Truck Driver", desc:"Long distance, overnight stays, valid PDP preferred.", lat:-26.2041, lng:28.0473, contact:"+27831266700", featured:false },
+    { id:17, title:"Logistics Assistant / Loader", company:"MoveIt", location:"Cape Town", salary:6000, salaryText:"R6,000", category:"Loader", desc:"Assist with logistics and loading tasks.", lat:-33.9300, lng:18.4300, contact:"+27831277800", featured:false },
+    { id:18, title:"Express Delivery Driver", company:"SpeedyShip", location:"Cape Town", salary:8000, salaryText:"R8,000", category:"Delivery", desc:"Fast deliveries, good route knowledge.", lat:-33.9253, lng:18.4239, contact:"+27831288900", featured:false },
+    { id:19, title:"Bulk Loader (Durban)", company:"BulkTrans", location:"Durban", salary:7800, salaryText:"R7,800", category:"Loader", desc:"Bulk cargo handling, physical stamina required.", lat:-29.8587, lng:31.0218, contact:"+27831299011", featured:false },
+    { id:20, title:"Cross-Border Load (Namibia)", company:"BorderHaul", location:"Cape Town → Namibia", salary:22000, salaryText:"R22,000", category:"Truck Driver", desc:"Cross-border experience and documents required.", lat:-22.5609, lng:17.0658, contact:"+27831233400", featured:true },
+    { id:21, title:"Temp Warehouse Loader", company:"TempWorks", location:"Cape Town", salary:5500, salaryText:"R5,500", category:"Loader", desc:"Temporary contracts, immediate start.", lat:-33.9300, lng:18.4300, contact:"+27831222111", featured:false },
+    { id:22, title:"Fleet Driver (Scheduled) - JHB", company:"FleetLine", location:"Johannesburg", salary:10000, salaryText:"R10,000", category:"Truck Driver", desc:"Company fleet driver, scheduled routes.", lat:-26.2041, lng:28.0473, contact:"+27831233222", featured:false },
+    { id:23, title:"Delivery Coordinator (Ops)", company:"CoordiDeliver", location:"Cape Town", salary:9500, salaryText:"R9,500", category:"Delivery", desc:"Coordinate drivers and deliveries.", lat:-33.9253, lng:18.4239, contact:"+27831244300", featured:false },
+    { id:24, title:"Heavy Vehicle Loader - PE", company:"HeavyLift", location:"Port Elizabeth", salary:8900, salaryText:"R8,900", category:"Loader", desc:"Heavy lifting, safety-first approach.", lat:-33.9611, lng:25.6022, contact:"+27831255699", featured:false },
+    { id:25, title:"Reefer Owner Driver - CT", company:"ColdHaul", location:"Cape Town", salary:0, salaryText:"Contract", category:"Truck Owner", desc:"Reefer owner-operators wanted for refrigerated loads.", lat:-33.9253, lng:18.4239, contact:"+27831277811", featured:false },
+    { id:26, title:"Local Truck Driver (Day shifts)", company:"TownHaul", location:"Cape Town", salary:9000, salaryText:"R9,000", category:"Truck Driver", desc:"Local deliveries, day shifts, reliable attendance.", lat:-33.9253, lng:18.4239, contact:"+27831299022", featured:false },
+    { id:27, title:"Delivery Runner (Short Runs) - Durban", company:"RunDeliver", location:"Durban", salary:5800, salaryText:"R5,800", category:"Delivery", desc:"Short runs, quick turnarounds.", lat:-29.8587, lng:31.0218, contact:"+27831233477", featured:false },
+    { id:28, title:"Container Stacker / Loader", company:"StackPro", location:"Cape Town", salary:7300, salaryText:"R7,300", category:"Loader", desc:"Stacking and securing containers.", lat:-33.9300, lng:18.4300, contact:"+27831255633", featured:false },
+    { id:29, title:"Intercity Driver - CT to PE", company:"CityLink", location:"Cape Town → PE", salary:17500, salaryText:"R17,500", category:"Truck Driver", desc:"Intercity runs, punctuality essential.", lat:-33.9611, lng:25.6022, contact:"+27831266733", featured:false },
+    { id:30, title:"Logistics Loader", company:"LoadLogix", location:"Cape Town", salary:6400, salaryText:"R6,400", category:"Loader", desc:"Assist logistics team with loading tasks.", lat:-33.9300, lng:18.4300, contact:"+27831288944", featured:false }
+  ];
+
+  // ---------- State & DOM refs ----------
+  const jobsContainer = document.getElementById('jobsContainer');
+  const msg = document.getElementById('msg');
+
+  // AUTH modal refs
+  const authModal = document.getElementById('authModal');
+  const authTitle = document.getElementById('authTitle');
+  const authActionBtn = document.getElementById('authActionBtn');
+  const authMsg = document.getElementById('authMsg');
+
+  // Post modal refs
+  const postModal = document.getElementById('postModal');
+
+  // Map modal refs
+  const mapModal = document.getElementById('mapModal');
+
+  // saved loads stored in localStorage
+  const SAVED_KEY = 'load123_saved';
+  function getSaved() { try { return JSON.parse(localStorage.getItem(SAVED_KEY) || '[]'); } catch { return []; } }
+  function setSaved(arr) { localStorage.setItem(SAVED_KEY, JSON.stringify(arr)); updateSavedCount(); }
+  function updateSavedCount() { document.getElementById('savedCount').textContent = `${getSaved().length} saved`; }
+
+  // demo role store: maps email -> role (driver/company)
+  const ROLE_KEY = 'load123_roles';
+  function getRoles() { try { return JSON.parse(localStorage.getItem(ROLE_KEY) || '{}'); } catch { return {}; } }
+  function setRoleForEmail(email, role) { const r = getRoles(); r[email] = role; localStorage.setItem(ROLE_KEY, JSON.stringify(r)); }
+
+  // ---------- Render helpers ----------
+  function createJobCard(job) {
+    const div = document.createElement('div');
+    div.className = 'job-card';
+    const saved = getSaved().includes(job.id);
+    const phone = job.contact || '';
+    const telLink = phone ? `tel:${phone}` : '#';
+    const smsBody = encodeURIComponent(`Hi ${job.company}, I'm interested in the load "${job.title}" listed on Load123. Please share details. - [Name]`);
+    const smsLink = phone ? `sms:${phone}?body=${smsBody}` : '#';
+    const waNumber = phone ? phone.replace(/\D/g,'') : '';
+    const waLink = waNumber ? `https://wa.me/${waNumber}?text=${encodeURIComponent(`Hi ${job.company}, I'm interested in the load "${job.title}" listed on Load123.`)}` : '#';
+
+    div.innerHTML = `
+      <div class="job-top">
+        <div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <div class="job-title">${job.title}</div>
+            ${job.featured ? '<div class="featured-badge">FEATURED</div>' : ''}
+          </div>
+          <div class="job-company">${job.company} • ${job.location}</div>
+          <div class="job-meta">${job.category}</div>
+        </div>
+        <div style="text-align:right">
+          <div class="job-salary">${job.salaryText}</div>
+          <div style="font-size:12px;color:#777;margin-top:6px">${job.salary > 0 ? 'Rate shown' : 'Contract'}</div>
+        </div>
+      </div>
+      <div class="job-desc">${job.desc}</div>
+      <div class="badges">
+        <div class="badge">${job.category}</div>
+        ${job.salary >= 18000 ? '<div class="badge">High Pay</div>' : ''}
+      </div>
+      <div class="job-actions">
+        <button class="btn-apply" onclick="openContactMenu(${job.id})">Contact / Book</button>
+        <button class="btn-map" onclick="openMap(${job.id})">View on map</button>
+        <button class="btn-save" onclick="toggleSave(${job.id}, this)">${saved ? 'Saved' : 'Save'}</button>
+      </div>
+      <div id="contact-${job.id}" style="display:none;margin-top:8px">
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <a href="${telLink}" style="text-decoration:none"><button class="small-btn">Call</button></a>
+          <a href="${smsLink}" style="text-decoration:none"><button class="small-btn">SMS</button></a>
+          <a href="${waLink}" target="_blank" rel="noopener" style="text-decoration:none"><button class="small-btn">WhatsApp</button></a>
+        </div>
+      </div>
+    `;
+    return div;
+  }
+
+  function renderJobs(list) {
+    // featured loads first
+    const featured = list.filter(j=>j.featured);
+    const others = list.filter(j=>!j.featured);
+    const ordered = [...featured, ...others];
+    jobsContainer.innerHTML = '';
+    if (!ordered || ordered.length === 0) {
+      jobsContainer.innerHTML = '<p style="padding:12px;color:#666">No loads found.</p>';
+      return;
+    }
+    const frag = document.createDocumentFragment();
+    ordered.forEach(j => frag.appendChild(createJobCard(j)));
+    jobsContainer.appendChild(frag);
+  }
+
+  // ---------- Initial render ----------
+  window.addEventListener('DOMContentLoaded', () => {
+    renderJobs(allJobs);
+    updateSavedCount();
+    initAuth();
+  });
+
+  // ---------- Search & filter ----------
+  function searchLoads() {
+    const q = document.getElementById('searchInput').value.trim().toLowerCase();
+    if (!q) { renderJobs(allJobs); msg.textContent = ''; return; }
+    const filtered = allJobs.filter(j =>
+      j.title.toLowerCase().includes(q) ||
+      j.company.toLowerCase().includes(q) ||
+      j.location.toLowerCase().includes(q) ||
+      j.desc.toLowerCase().includes(q)
+    );
+    renderJobs(filtered);
+    msg.textContent = `Showing ${filtered.length} result(s) for "${q}"`;
+  }
+
+  function filterByCategory(cat) {
+    const filtered = allJobs.filter(j => j.category === cat);
+    renderJobs(filtered);
+    msg.textContent = `Filtered by category: ${cat} (${filtered.length})`;
+    document.getElementById('searchInput').value = '';
+  }
+
+  function sortLoads() {
+    const sel = document.getElementById('sortSelect').value;
+    let arr = [...allJobs];
+    if (sel === 'priceDesc') arr.sort((a,b)=> (b.salary||0) - (a.salary||0));
+    if (sel === 'priceAsc') arr.sort((a,b)=> (a.salary||0) - (b.salary||0));
+    if (sel === 'new') arr = [...allJobs];
+    renderJobs(arr);
+  }
+
+  // ---------- Save / Contact ----------
+  function toggleSave(id, btn) {
+    const saved = getSaved();
+    const idx = saved.indexOf(id);
+    if (idx === -1) {
+      saved.push(id);
+      if (btn) btn.textContent = 'Saved';
+    } else {
+      saved.splice(idx,1);
+      if (btn) btn.textContent = 'Save';
+    }
+    setSaved(saved);
+  }
+
+  function openContactMenu(id) {
+    const el = document.getElementById(`contact-${id}`);
+    if (!el) return;
+    el.style.display = el.style.display === 'none' ? 'block' : 'none';
+  }
+
+  // ---------- Apply (mailto) ----------
+  function applyNow(jobId) {
+    const job = allJobs.find(j=>j.id===jobId);
+    if (!job) return;
+    const subject = encodeURIComponent(`Load enquiry: ${job.title} - ${job.company}`);
+    const body = encodeURIComponent(`Hello ${job.company} team,\n\nI am interested in the load "${job.title}" listed on Load123.\nPlease let me know availability and booking details.\n\nRegards,\n[Your name]\n[Phone]\n[Truck / Vehicle details]`);
+    window.location.href = `mailto:loads@${job.company.replace(/\s+/g,'').toLowerCase()}.com?subject=${subject}&body=${body}`;
+  }
+
+  // ---------- Post load modal (company-only) ----------
+  function openPostModal() {
+    const session = currentSession();
+    const role = session?.user ? getRoles()[session.user.email] : null;
+    if (!session || !session.user || role !== 'company') {
+      document.getElementById('postNotice').textContent = 'You must be logged in as a Company to post loads. Use Sign Up and choose Company role.';
+      postModal.classList.add('show');
+      return;
+    }
+    document.getElementById('postNotice').textContent = '';
+    postModal.classList.add('show');
+  }
+  function closePostModal() { postModal.classList.remove('show'); }
+
+  // Payment simulation: in production, replace with Stripe Checkout server flow
+  function submitPost() {
+    const title = document.getElementById('postTitleInput').value.trim();
+    const company = document.getElementById('postCompanyInput').value.trim();
+    const location = document.getElementById('postLocationInput').value.trim();
+    const price = document.getElementById('postPriceInput').value.trim();
+    const category = document.getElementById('postCategoryInput').value;
+    const desc = document.getElementById('postDescInput').value.trim();
+    const featured = document.getElementById('postFeatured').checked;
+    const postMsg = document.getElementById('postMsg');
+
+    const session = currentSession();
+    const role = session?.user ? getRoles()[session.user.email] : null;
+    if (!session || !session.user || role !== 'company') {
+      postMsg.style.color = 'red'; postMsg.textContent = 'You must be logged in as a Company to post loads.';
+      return;
+    }
+
+    if (!title || !company || !location) {
+      postMsg.style.color = 'red'; postMsg.textContent = 'Please fill title, company and location';
+      return;
+    }
+
+    if (featured) {
+      const ok = confirm('Feature this load for R50? (Demo payment) — OK to simulate payment');
+      if (!ok) { postMsg.style.color='red'; postMsg.textContent='Payment required to feature load.'; return; }
+      postMsg.style.color = 'green';
+      postMsg.textContent = 'Payment simulated: load will be featured.';
+    }
+
+    const newId = Math.max(...allJobs.map(j=>j.id)) + 1;
+    const salaryNum = parseInt(price.replace(/\D/g,'')) || 0;
+    const salaryText = price || 'Contract';
+    const newLoad = { id:newId, title, company, location, salary:salaryNum, salaryText, category, desc, lat:-33.9253, lng:18.4239, contact:"+27830000000", featured: !!featured };
+    allJobs.unshift(newLoad);
+    renderJobs(allJobs);
+    postMsg.style.color = 'green';
+    postMsg.textContent = 'Load posted locally. In production this would save to the server and record payment.';
+    setTimeout(()=> { closePostModal(); postMsg.textContent=''; }, 1200);
+  }
+
+  // ---------- Map modal & Leaflet ----------
+  let mapInstance = null;
+  let mapMarker = null;
+
+  function openMap(jobId) {
+    const job = allJobs.find(j => j.id === jobId);
+    if (!job) return;
+    mapModal.classList.add('show');
+    document.getElementById('mapTitle').textContent = `${job.title} — ${job.company}`;
+    setTimeout(()=> {
+      if (!mapInstance) {
+        mapInstance = L.map('map', { zoomControl:true }).setView([job.lat || -33.9253, job.lng || 18.4239], 6);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(mapInstance);
+      } else {
+        mapInstance.setView([job.lat || -33.9253, job.lng || 18.4239], 6);
+      }
+      if (mapMarker) mapMarker.remove();
+      mapMarker = L.marker([job.lat || -33.9253, job.lng || 18.4239]).addTo(mapInstance)
+        .bindPopup(`<strong>${job.title}</strong><br>${job.company}<br>${job.location}`).openPopup();
+    }, 120);
+  }
+
+  function closeMapModal() { mapModal.classList.remove('show'); }
+
+  // ---------- AUTH modal logic (email/password hidden until modal opens) ----------
+  let authMode = 'login'; // 'login' or 'signup'
+
+  function openAuthModal(mode='login') {
+    authMode = mode;
+    authTitle.textContent = mode === 'login' ? 'Login' : 'Sign Up';
+    authActionBtn.textContent = mode === 'login' ? 'Login' : 'Sign Up';
+    authMsg.textContent = '';
+    document.getElementById('authEmail').value = '';
+    document.getElementById('authPassword').value = '';
+    document.getElementById('authRole').value = 'driver';
+    authModal.classList.add('show');
+  }
+
+  function closeAuthModal() {
+    authModal.classList.remove('show');
+    authMsg.textContent = '';
+  }
+
+  function authModalBackgroundClick(e) {
+    if (e.target === authModal) closeAuthModal();
+  }
+
+  // Demo session helper (for UI only). In production rely on db.auth.getSession()
+  function currentSession() {
+    try {
+      const demo = JSON.parse(localStorage.getItem('load123_demo_session') || 'null');
+      if (demo && demo.email) return { user: { email: demo.email } };
+      return null;
+    } catch { return null; }
+  }
+
+  // Handle auth (signup/login) — demo-friendly and compatible with Supabase if anon key provided
+  async function handleAuth() {
+    const email = document.getElementById('authEmail').value.trim();
+    const password = document.getElementById('authPassword').value.trim();
+    const role = document.getElementById('authRole').value;
+    if (!email || !password) { authMsg.style.color='red'; authMsg.textContent='Please enter email and password'; return; }
+
+    if (authMode === 'signup') {
+      // Signup flow
+      if (SUPABASE_ANON_KEY && SUPABASE_ANON_KEY !== 'PASTE_YOUR_ANON_KEY_HERE') {
+        try {
+          const { data, error } = await db.auth.signUp({ email, password }, { data: { role } });
+          if (error) throw error;
+          setRoleForEmail(email, role);
+          localStorage.setItem('load123_demo_session', JSON.stringify({ email }));
+          updateAuthUI({ user: { email } });
+          authMsg.style.color='green'; authMsg.textContent='Signed up — check email to confirm if required';
+          setTimeout(()=> closeAuthModal(), 1400);
+        } catch (err) {
+          authMsg.style.color='red'; authMsg.textContent='Error: ' + (err.message || 'Sign up failed');
+        }
+      } else {
+        // Demo fallback
+        setRoleForEmail(email, role);
+        localStorage.setItem('load123_demo_session', JSON.stringify({ email }));
+        updateAuthUI({ user: { email } });
+        authMsg.style.color='green'; authMsg.textContent='Demo sign up complete. You are logged in locally.';
+        setTimeout(()=> closeAuthModal(), 1200);
+      }
+    } else {
+      // Login flow
+      if (SUPABASE_ANON_KEY && SUPABASE_ANON_KEY !== 'PASTE_YOUR_ANON_KEY_HERE') {
+        try {
+          const { data, error } = await db.auth.signInWithPassword({ email, password });
+          if (error) throw error;
+          localStorage.setItem('load123_demo_session', JSON.stringify({ email }));
+          updateAuthUI({ user: { email } });
+          authMsg.style.color='green'; authMsg.textContent='Login successful';
+          setTimeout(()=> closeAuthModal(), 900);
+        } catch (err) {
+          authMsg.style.color='red'; authMsg.textContent='Error: ' + (err.message || 'Login failed');
+        }
+      } else {
+        // Demo fallback: ensure role exists
+        const roles = getRoles();
+        if (!roles[email]) roles[email] = 'driver';
+        localStorage.setItem('load123_demo_session', JSON.stringify({ email }));
+        updateAuthUI({ user: { email } });
+        authMsg.style.color='green'; authMsg.textContent='Demo login successful';
+        setTimeout(()=> closeAuthModal(), 900);
+      }
+    }
+  }
+
+  async function logout() {
+    if (SUPABASE_ANON_KEY && SUPABASE_ANON_KEY !== 'PASTE_YOUR_ANON_KEY_HERE') {
+      try { await db.auth.signOut(); } catch (e) { /* ignore */ }
+    }
+    localStorage.removeItem('load123_demo_session');
+    updateAuthUI(null);
+    showMsg('Logged out', 'green');
+  }
+
+  // Update UI based on session and role
+  function updateAuthUI(session) {
+    if (session && session.user) {
+      const email = session.user.email;
+      const roles = getRoles();
+      const role = roles[email] || 'driver';
+      document.getElementById('userName').textContent = `${email.split('@')[0]} (${role})`;
+      document.getElementById('userInfo').classList.remove('hidden');
+      document.getElementById('openAuthSignup').style.display = 'none';
+      document.getElementById('openAuthLogin').style.display = 'none';
+      document.getElementById('logoutBtn').classList.remove('hidden');
+      // show post button only for company
+      document.getElementById('postLoadBtn').style.display = role === 'company' ? 'inline-block' : 'none';
+    } else {
+      document.getElementById('userName').textContent = '';
+      document.getElementById('userInfo').classList.add('hidden');
+      document.getElementById('openAuthSignup').style.display = 'inline-block';
+      document.getElementById('openAuthLogin').style.display = 'inline-block';
+      document.getElementById('logoutBtn').classList.add('hidden');
+      document.getElementById('postLoadBtn').style.display = 'inline-block';
+    }
+  }
+
+  async function initAuth() {
+    if (SUPABASE_ANON_KEY && SUPABASE_ANON_KEY !== 'PASTE_YOUR_ANON_KEY_HERE') {
+      try {
+        const { data } = await db.auth.getSession();
+        const session = data?.session ?? null;
+        if (session && session.user) updateAuthUI({ user: { email: session.user.email } });
+        else {
+          const demo = JSON.parse(localStorage.getItem('load123_demo_session') || 'null');
+          if (demo && demo.email) updateAuthUI({ user: { email: demo.email } });
+          else updateAuthUI(null);
+        }
+        db.auth.onAuthStateChange((event, payload) => {
+          const sessionNow = payload?.session ?? null;
+          if (sessionNow && sessionNow.user) updateAuthUI({ user: { email: sessionNow.user.email } });
+          else {
+            const demo = JSON.parse(localStorage.getItem('load123_demo_session') || 'null');
+            if (demo && demo.email) updateAuthUI({ user: { email: demo.email } });
+            else updateAuthUI(null);
+          }
+        });
+      } catch (err) {
+        console.error('Auth init error', err);
+        const demo = JSON.parse(localStorage.getItem('load123_demo_session') || 'null');
+        if (demo && demo.email) updateAuthUI({ user: { email: demo.email } });
+        else updateAuthUI(null);
+      }
+    } else {
+      const demo = JSON.parse(localStorage.getItem('load123_demo_session') || 'null');
+      if (demo && demo.email) updateAuthUI({ user: { email: demo.email } });
+      else updateAuthUI(null);
+    }
+  }
+
+  // ---------- small helpers ----------
+  function showMsg(text, color='green') { msg.style.color = color; msg.textContent = text; setTimeout(()=> msg.textContent = '', 3000); }
+
+  // allow Enter to search
+  document.getElementById('searchInput').addEventListener('keydown', (e)=> { if (e.key==='Enter') searchLoads(); });
+  document.addEventListener('keydown', (e)=> { if (e.key==='Escape') { closePostModal(); closeMapModal(); closeAuthModal(); } });
+
+  // update saved count on load
+  updateSavedCount();
+</script>
+</body>
+</html>
